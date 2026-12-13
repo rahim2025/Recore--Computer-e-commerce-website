@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens. Every accent and chrome color on the site comes from here, so a rebrand
+ * is an edit to this block, not a search through components.
+ *   brand-*  the electric blue from the ReCore logo (buttons, links, active states)
+ *   navy-*   the dark chrome (header, hero, footer, admin sidebar)
+ */
+@theme {
+  --color-brand-50: #eef5ff;
+  --color-brand-100: #dbe8ff;
+  --color-brand-200: #bdd6ff;
+  --color-brand-300: #8fbbff;
+  --color-brand-400: #5b98ff;
+  --color-brand-500: #2f7bff;
+  --color-brand-600: #1a63ec;
+  --color-brand-700: #1650c4;
+  --color-brand-800: #173f99;
+  --color-brand-900: #183778;
+  --color-brand-950: #0e2150;
+
+  --color-navy-950: #040813;
+  --color-navy-900: #070d1f;
+  --color-navy-800: #0d1736;
+  --color-navy-700: #16224a;
+  --color-navy-600: #213264;
+}
+
+:root {
+  --background: #f5f7fb;
+  --foreground: #0b1220;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-space-grotesk);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Headings get the display face; body copy stays in the plain sans. */
+h1,
+h2,
+h3 {
+  font-family: var(--font-display), var(--font-sans), system-ui, sans-serif;
+  letter-spacing: -0.015em;
+}
+
+/* Keyboard focus is always visible; mouse focus on buttons stays quiet. */
+:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+/* Number inputs: no spinner arrows, they fight with the taka prefix and look dated. */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
