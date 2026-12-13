@@ -6,8 +6,9 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
-    // Product forms upload up to 4 images (5 MB each) through a server action.
-    serverActions: { bodySizeLimit: "24mb" },
+    // Product forms upload up to 4 browser-compressed images (1 MB each at most) through a
+    // server action. Vercel rejects anything over 4.5 MB.
+    serverActions: { bodySizeLimit: "4.5mb" },
   },
   turbopack: {
     rules: {

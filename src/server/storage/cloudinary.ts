@@ -14,7 +14,7 @@ function assertValidImage(file: File) {
     throw new AppError(`${file.name}: only JPG, PNG, WebP or AVIF images are allowed`);
   }
   if (file.size > MAX_IMAGE_BYTES) {
-    throw new AppError(`${file.name}: image must be 5 MB or smaller`);
+    throw new AppError(`${file.name}: image must be 1 MB or smaller`);
   }
 }
 

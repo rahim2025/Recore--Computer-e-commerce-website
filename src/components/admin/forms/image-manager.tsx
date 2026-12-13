@@ -6,10 +6,11 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/form";
 import { cn } from "@/lib/cn";
+import { compressImage } from "@/lib/compress-image";
 import {
   ALLOWED_IMAGE_TYPES,
-  MAX_IMAGE_BYTES,
   MAX_PRODUCT_IMAGES,
+  MAX_SOURCE_IMAGE_BYTES,
   MAX_UPLOADS_PER_REQUEST,
 } from "@/server/validation/image-rules";
 
@@ -38,7 +39,7 @@ const overlayButton =
 
 /**
  * Product image editor. Saved images and newly picked files are shown as large tiles;
- * picked files get an instant local preview and are uploaded when the form is saved.
+ * picked files are compressed in the browser, previewed, and uploaded when the form is saved.
  * The saved list is submitted as a hidden `images` field (one URL per line).
  */
 export function ImageManager({
@@ -55,12 +56,14 @@ export function ImageManager({
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [compressing, setCompressing] = useState(0);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const pendingRef = useRef<PendingUpload[]>([]);
   const nextId = useRef(0);
+  const compressingRef = useRef(0);
 
-  const total = urls.length + pending.length;
+  const total = urls.length + pending.length + compressing;
   const canAdd = total < MAX_PRODUCT_IMAGES;
 
   // React resets the form after every submit, which would empty the file input while the
@@ -69,8 +72,18 @@ export function ImageManager({
     const form = inputRef.current?.form;
     if (!form) return;
     const restore = () => setTimeout(() => writeFiles(inputRef.current, pendingRef.current), 0);
+    // Saving now would leave out the images that are still being compressed.
+    const hold = (event: Event) => {
+      if (compressingRef.current === 0) return;
+      event.preventDefault();
+      setNotice("Images are still compressing. Save again in a moment.");
+    };
     form.addEventListener("reset", restore);
-    return () => form.removeEventListener("reset", restore);
+    form.addEventListener("submit", hold);
+    return () => {
+      form.removeEventListener("reset", restore);
+      form.removeEventListener("submit", hold);
+    };
   }, []);
 
   useEffect(
@@ -84,29 +97,49 @@ export function ImageManager({
     writeFiles(inputRef.current, next);
   }
 
-  function addFiles(files: File[]) {
+  function trackCompressing(change: number) {
+    compressingRef.current += change;
+    setCompressing(compressingRef.current);
+  }
+
+  async function addFiles(files: File[]) {
     if (!uploadEnabled || files.length === 0) return;
-    const accepted: PendingUpload[] = [];
+    // Drop the originals from the input; only compressed files may be submitted.
+    writeFiles(inputRef.current, pendingRef.current);
+
+    const accepted: File[] = [];
     let message: string | null = null;
 
     for (const file of files) {
+      const queued = pendingRef.current.length + compressingRef.current + accepted.length;
       if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
         message = `${file.name}: use a JPG, PNG, WebP or AVIF image`;
-      } else if (file.size > MAX_IMAGE_BYTES) {
-        message = `${file.name} is larger than ${MAX_IMAGE_BYTES / 1024 / 1024} MB`;
-      } else if (pendingRef.current.length + accepted.length >= MAX_UPLOADS_PER_REQUEST) {
+      } else if (file.size > MAX_SOURCE_IMAGE_BYTES) {
+        message = `${file.name} is larger than ${MAX_SOURCE_IMAGE_BYTES / 1024 / 1024} MB`;
+      } else if (queued >= MAX_UPLOADS_PER_REQUEST) {
         message = `You can upload up to ${MAX_UPLOADS_PER_REQUEST} images per save`;
         break;
-      } else if (urls.length + pendingRef.current.length + accepted.length >= MAX_PRODUCT_IMAGES) {
+      } else if (urls.length + queued >= MAX_PRODUCT_IMAGES) {
         message = `A product can have at most ${MAX_PRODUCT_IMAGES} images`;
         break;
       } else {
-        accepted.push({ id: nextId.current++, file, preview: URL.createObjectURL(file) });
+        accepted.push(file);
       }
     }
 
     setNotice(message);
-    commit([...pendingRef.current, ...accepted]);
+    trackCompressing(accepted.length);
+
+    for (const file of accepted) {
+      try {
+        const small = await compressImage(file);
+        commit([...pendingRef.current, { id: nextId.current++, file: small, preview: URL.createObjectURL(small) }]);
+      } catch {
+        setNotice(`${file.name}: could not process this image. Try saving it as JPG or PNG.`);
+      } finally {
+        trackCompressing(-1);
+      }
+    }
   }
 
   function removePending(id: number) {
@@ -195,7 +228,7 @@ export function ImageManager({
             {/* eslint-disable-next-line @next/next/no-img-element -- blob: preview of a local file */}
             <img src={upload.preview} alt="" className="size-full object-contain p-2" />
             <span className="absolute left-2 top-2 rounded-full bg-amber-500 px-2 py-0.5 text-xs font-medium text-white shadow">
-              New · uploads on save
+              New · {Math.ceil(upload.file.size / 1024)} KB
             </span>
             <div className="absolute right-2 top-2">
               <button
@@ -208,6 +241,15 @@ export function ImageManager({
                 <X className="size-4" />
               </button>
             </div>
+          </li>
+        ))}
+
+        {Array.from({ length: compressing }, (_, index) => (
+          <li
+            key={`compressing-${index}`}
+            className={cn(tileClass, "flex animate-pulse items-center justify-center border-slate-200 text-xs text-slate-500")}
+          >
+            Compressing…
           </li>
         ))}
 
@@ -268,8 +310,8 @@ export function ImageManager({
         </p>
       ))}
       <p className="text-xs text-slate-500">
-        {total}/{MAX_PRODUCT_IMAGES} images · JPG, PNG, WebP or AVIF up to {MAX_IMAGE_BYTES / 1024 / 1024} MB. The first
-        image is shown in the shop. Removed images are deleted when you save.
+        {total}/{MAX_PRODUCT_IMAGES} images · JPG, PNG, WebP or AVIF up to {MAX_SOURCE_IMAGE_BYTES / 1024 / 1024} MB,
+        compressed before upload. The first image is shown in the shop. Removed images are deleted when you save.
       </p>
     </div>
   );
